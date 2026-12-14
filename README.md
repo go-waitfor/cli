@@ -1,140 +1,102 @@
-# cli
-Command Line Interface for waitfor
+# waitfor CLI
 
-**waitfor** is a utility that tests and waits for the availability of remote resources before executing a command. It supports various resource types including HTTP endpoints, databases (PostgreSQL, MySQL, MongoDB), filesystem paths, and processes. It uses exponential backoff to retry connections, making it perfect for startup scripts, CI/CD pipelines, and container orchestration scenarios.
+Wait for files, processes, HTTP endpoints and databases before starting a command.
+The CLI checks resources concurrently using [waitfor v2](https://github.com/go-waitfor/waitfor).
+The command starts once, after every resource is ready.
 
-## Use Cases
+```sh
+waitfor -r 'postgres://user:password@localhost:5432/mydb' \
+        -r http://localhost:8080/health \
+        --interval 500ms --max-interval 10s npm start
+```
 
-- **Container Orchestration**: Wait for dependent services before starting your application
-- **CI/CD Pipelines**: Ensure databases and services are ready before running tests
-- **Development**: Start services in the correct order during local development
-- **Health Checks**: Verify service availability before proceeding with deployments
-
-## Supported Resource Types
-
-waitfor supports the following resource types:
-
-- **HTTP/HTTPS** - `http://` or `https://` - Tests HTTP endpoint availability
-- **PostgreSQL** - `postgres://` - Tests PostgreSQL database connectivity
-- **MySQL** - `mysql://` - Tests MySQL database connectivity  
-- **MongoDB** - `mongodb://` - Tests MongoDB database connectivity
-- **Filesystem** - `file://` - Tests file or directory existence
-- **Process** - `proc://` - Tests if a process is running
+The child’s stdout and stderr stream together to stdout as they arrive, without
+an added newline. If the child exits with a nonzero status, the CLI preserves
+that status. Configuration or readiness failures prevent execution and return
+status 1.
 
 ## Installation
 
-### Binary
+Download a binary from [GitHub Releases](https://github.com/go-waitfor/cli/releases)
+or use the [install script](https://github.com/go-waitfor/cli/blob/main/install.sh)
+on Linux or macOS. To install the latest tagged CLI with Go, run
 
-You can download the latest binaries from [here](https://github.com/go-waitfor/cli/releases).
-
-### Source
-
-#### Go < 1.17
-
-```shell
-go get -u github.com/go-waitfor/cli/waitfor@latest
-```
-
-#### Go >= 1.17
-```shell
+```sh
 go install github.com/go-waitfor/cli/waitfor@latest
 ```
 
-### Install Script
-```shell
-curl https://raw.githubusercontent.com/go-waitfor/cli/master/install.sh | sudo sh
+To try this revision before release, use Go 1.26 or newer in the checkout.
+
+```sh
+make build
+./bin/waitfor --help
 ```
 
-## Quick start
+## Usage
 
-### Basic Usage
-```bash
-# Wait for a PostgreSQL database and HTTP service, then start npm
-waitfor -r postgres://localhost:5432/mydb?user=user&password=test -r http://myservice:8080 npm start
+```text
+waitfor [options] -r URL [-r URL ...] command [arguments...]
 ```
 
-### Examples by Resource Type
+Place waitfor options before the executable. Subsequent arguments go to the
+command unchanged. Repeat `-r` to require multiple resources, or set
+`WAITFOR_RESOURCE` to a comma-separated list. Command-line flags override
+their corresponding environment values.
 
-#### HTTP Endpoints
-```bash
-# Wait for a web service to be available
-waitfor -r http://localhost:8080 npm start
+| Option | Environment variable | Default | Meaning |
+| --- | --- | --- | --- |
+| `--resource`, `-r` | `WAITFOR_RESOURCE` | Required | Resource URL |
+| `--attempts`, `-a` | `WAITFOR_ATTEMPTS` | `5` | Total attempts per resource, including the first. Zero allows unlimited attempts. |
+| `--interval` | `WAITFOR_INTERVAL` | `5s` | Initial exponential backoff interval |
+| `--max-interval` | `WAITFOR_MAX_INTERVAL` | `60s` | Maximum retry delay, including jitter |
+| `--help`, `-h` | | | Show help |
+| `--version`, `-v` | | | Show the version in versioned builds |
 
-# Wait for multiple services
-waitfor -r http://localhost:8080 -r http://localhost:3000 docker-compose up
-```
+Both interval settings still accept whole seconds. For example, `3` and `3s`
+are equivalent. They also accept Go durations such as `250ms` or `1m30s`.
+Both must be positive, and the maximum must be at least the initial interval.
+With `--attempts 0`, retryable failures have no elapsed time limit.
 
-#### Database Connections
-```bash
-# PostgreSQL
-waitfor -r postgres://user:password@localhost:5432/dbname ./start-app.sh
-
-# MySQL
-waitfor -r mysql://user:password@localhost:3306/dbname ./start-app.sh
-
-# MongoDB
-waitfor -r mongodb://localhost:27017/dbname ./start-app.sh
-```
-
-#### Filesystem
-```bash
-# Wait for a file to exist
-waitfor -r file:///path/to/file ./start-app.sh
-
-# Wait for a directory
-waitfor -r file:///path/to/directory ./start-app.sh
-```
-
-#### Process
-```bash
-# Wait for a process to be running
-waitfor -r proc://nginx ./start-app.sh
-```
-
-### Environment Variables
-You can use environment variables instead of command-line flags:
-```bash
-export WAITFOR_RESOURCE="http://localhost:8080,postgres://localhost:5432/mydb"
+```sh
+export WAITFOR_RESOURCE="http://localhost:8080/health,file://./config.json"
 export WAITFOR_ATTEMPTS=10
 export WAITFOR_INTERVAL=3
-export WAITFOR_MAX_INTERVAL=30
-
+export WAITFOR_MAX_INTERVAL=30s
 waitfor npm start
 ```
 
-## Configuration
+## Resource examples
 
-### Command Line Options
+| Resource | Supported schemes | Check |
+| --- | --- | --- |
+| HTTP | `http`, `https` | GET returns a 2xx or 3xx status |
+| PostgreSQL | `postgres`, `postgresql` | Database ping |
+| MySQL | `mysql` | Database ping over TCP |
+| MongoDB | `mongodb`, `mongodb+srv` | Primary ping |
+| Filesystem | `file` | File or directory exists |
+| Process | `proc` | A running process matches the executable name |
 
-| Option | Short | Description | Default | Environment Variable |
-|--------|-------|-------------|---------|---------------------|
-| `--resource` | `-r` | Resource to wait for (can be specified multiple times) | - | `WAITFOR_RESOURCE` |
-| `--attempts` | `-a` | Number of connection attempts | `5` | `WAITFOR_ATTEMPTS` |
-| `--interval` | - | Initial interval between attempts (seconds) | `5` | `WAITFOR_INTERVAL` |
-| `--max-interval` | - | Maximum interval between attempts (seconds) | `60` | `WAITFOR_MAX_INTERVAL` |
-| `--help` | `-h` | Show help | - | - |
-| `--version` | `-v` | Show version | - | - |
+Quote URLs containing shell metacharacters and percent-encode special characters
+in usernames and passwords.
 
-### Full Command Reference
-```bash
-NAME:
-   waitfor - Tests and waits on the availability of a remote resource
-
-USAGE:
-   waitfor [global options] command [command options] [arguments...]
-
-DESCRIPTION:
-   Tests and waits on the availability of a remote resource before executing a command with exponential backoff
-
-COMMANDS:
-   help, h  Shows a list of commands or help for one command
-
-GLOBAL OPTIONS:
-   --resource value, -r value  -r http://localhost:8080 [$WAITFOR_RESOURCE]
-   --attempts value, -a value  amount of attempts (default: 5) [$WAITFOR_ATTEMPTS]
-   --interval value            interval between attempts (sec) (default: 5) [$WAITFOR_INTERVAL]
-   --max-interval value        maximum interval between attempts (sec) (default: 60) [$WAITFOR_MAX_INTERVAL]
-   --help, -h                  show help (default: false)
-   --version, -v               print the version (default: false)
-
+```sh
+waitfor -r https://example.org/health ./start-app.sh
+waitfor -r 'postgresql://user:password@localhost:5432/app?sslmode=require&connect_timeout=5' ./start-app.sh
+waitfor -r 'mysql://user:password@localhost:3306/app?timeout=5s' ./start-app.sh
+waitfor -r mongodb://localhost:27017/app ./start-app.sh
+waitfor -r file:///path/to/file -r file://./config ./start-app.sh
+waitfor -r proc://nginx ./start-app.sh
 ```
+
+## Development
+
+```sh
+go mod tidy -diff
+go vet ./...
+go test ./...
+go test -race ./...
+make build
+```
+
+Tests use a local HTTP server and a helper subprocess. The CLI builds as a
+standalone Go module without a Go workspace or local module replacements.

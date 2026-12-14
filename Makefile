@@ -12,12 +12,12 @@ default: build
 build: vet test compile
 
 install:
-	go get
+	go install -ldflags "-X main.version=${VERSION}" ./waitfor
 
 compile:
 	go build -v -o ${DIR_BIN}/${NAME} \
 	-ldflags "-X main.version=${VERSION}" \
-	./waitfor/main.go
+	./waitfor
 
 test:
 	go test ./...

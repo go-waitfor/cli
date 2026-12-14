@@ -7,9 +7,7 @@ before:
     - make
 
 builds:
-  - # Path to main.go file or main package.
-    # Default is `.`.
-    main: ./waitfor/main.go
+  - main: ./waitfor
     # Binary name.
     # Can be a path (e.g. `bin/app`) to wrap the binary in a directory.
     # Default is the name of the project directory.
@@ -31,13 +29,13 @@ archives:
     # Default is empty.
     format_overrides:
       - goos: windows
-        format: zip
+        formats: [zip]
 
 checksum:
   name_template: 'checksums.txt'
 
 snapshot:
-  name_template: "{{ .Tag }}-next"
+  version_template: "{{ .Tag }}-next"
 
 changelog:
   sort: asc
