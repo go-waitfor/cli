@@ -7,24 +7,39 @@ on:
     branches: [ main ]
 
 jobs:
-
   build:
-    name: Build
+    name: Build (Go ${{ matrix.go }})
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        go: ['1.26.0', 'stable']
+    env:
+      GOTOOLCHAIN: local
+      GOWORK: 'off'
     steps:
-
-      - name: Check out code into the Go module directory
-        uses: actions/checkout@v4
-
-      - name: Set up Go 1.x
-        uses: actions/setup-go@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
         with:
-          go-version: ^1.23
-        id: go
+          go-version: ${{ matrix.go }}
 
-      - name: Get dependencies
+      - name: Verify dependencies
         run: |
-          go get -v -t -d ./...
-      - name: Build
+          go mod tidy -diff
+          go mod verify
+          go list -m all > "$RUNNER_TEMP/modules"
+          if grep -E '^github.com/go-waitfor/waitfor(-[a-z]+)? ' "$RUNNER_TEMP/modules"; then
+            echo "Unexpected waitfor v1 dependency"
+            exit 1
+          fi
+
+      - name: Lint
+        if: matrix.go == 'stable'
         run: |
-          go build -o=./bin/waitfor ./waitfor/main.go
+          go install github.com/mgechev/revive@latest
+          make lint
+
+      - name: Vet, test and build
+        run: make build
+
+      - name: Race tests
+        run: go test -race ./...
